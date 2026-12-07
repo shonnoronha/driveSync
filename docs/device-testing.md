@@ -83,3 +83,6 @@ Same test folder as round 1.
 | 30 | A folder created since the point goes away when it holds nothing else; note if real Drive leaves it empty instead | to test |
 | 31 | Settings → Transfers at once = 3, add 20 photos: they upload together (notification count jumps), all arrive once, no duplicates | to test |
 | 32 | Same with 1: one at a time; turn Wi-Fi off mid-batch: the rest finishes on the next sync without duplicates | to test |
+| 33 | Big folder: second sync with no changes is much faster than the first; add a file on the Drive website (full access) and it arrives on the next sync | to test |
+| 34 | Move a folder with files into the synced Drive folder on the website: everything inside arrives | to test |
+| 35 | Sign out: the app's `no_backup/drive-tree` cache is gone (adb shell run-as) | to test |

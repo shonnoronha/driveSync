@@ -2,12 +2,15 @@ package io.github.drivesync.core.drive
 
 import io.github.drivesync.core.drive.api.DriveAbout
 import io.github.drivesync.core.drive.api.DriveApi
+import io.github.drivesync.core.drive.api.DriveChange
+import io.github.drivesync.core.drive.api.DriveChangeList
 import io.github.drivesync.core.drive.api.DriveClient
 import io.github.drivesync.core.drive.api.DriveFile
 import io.github.drivesync.core.drive.api.DriveFileList
 import io.github.drivesync.core.drive.api.DriveFileMetadata
 import io.github.drivesync.core.drive.api.DriveRevision
 import io.github.drivesync.core.drive.api.DriveRevisionList
+import io.github.drivesync.core.drive.api.DriveStartPageToken
 import io.github.drivesync.core.drive.auth.AuthProvider
 import io.github.drivesync.core.drive.http.BackoffPolicy
 import io.github.drivesync.core.drive.http.DriveHttp
@@ -58,6 +61,9 @@ class FakeDriveServer :
     private val sessions = mutableMapOf<String, Session>()
     private val faults = mutableListOf<Pair<(RecordedRequest) -> Boolean, MockResponse>>()
     private var nextId = 1
+
+    /** File ids in the order they changed; a change-feed token is an index into it. */
+    private val changeLog = mutableListOf<String>()
     private var clock = 1_700_000_000_000L
     private val json = DriveHttp.json
 
@@ -122,16 +128,42 @@ class FakeDriveServer :
         n.version++
         n.modifiedTime = tick()
         n.revisions += n.modifiedTime to n.content
+        changeLog += id
     }
 
-    fun trash(id: String) = synchronized(this) { nodes.getValue(id).trashed = true }
+    fun trash(id: String) =
+        synchronized(this) {
+            nodes.getValue(id).trashed = true
+            changeLog += id
+        }
 
-    fun delete(id: String) = synchronized(this) { nodes.remove(id) }
+    fun untrash(id: String) =
+        synchronized(this) {
+            nodes.getValue(id).trashed = false
+            changeLog += id
+        }
+
+    fun delete(id: String) =
+        synchronized(this) {
+            nodes.remove(id)
+            changeLog += id
+        }
+
+    fun rename(
+        id: String,
+        name: String,
+    ) = synchronized(this) {
+        nodes.getValue(id).name = name
+        changeLog += id
+    }
 
     fun reparent(
         id: String,
         parent: String,
-    ) = synchronized(this) { nodes.getValue(id).parents = mutableListOf(parent) }
+    ) = synchronized(this) {
+        nodes.getValue(id).parents = mutableListOf(parent)
+        changeLog += id
+    }
 
     /** Live files below [folderId] as path → content. */
     fun tree(folderId: String): Map<String, String> =
@@ -187,18 +219,61 @@ class FakeDriveServer :
         val path = request.url.encodedPath
         val id = path.substringAfterLast('/')
         return when {
-            request.method == "GET" && path == "/drive/v3/about" -> ok(json.encodeToString(about))
-            request.method == "GET" && path == "/drive/v3/files" -> list(request)
-            request.method == "GET" && path.matches(REVISIONS) -> revisions(path.split('/')[4])
-            request.method == "GET" && path.matches(REVISION) -> revision(path.split('/')[4], id)
-            request.method == "GET" && path.startsWith("/drive/v3/files/") -> get(id, request)
-            request.method == "POST" && path == "/drive/v3/files" -> create(request.metadata())
-            request.method == "PATCH" && path.startsWith("/drive/v3/files/") -> update(id, request)
-            request.method == "POST" && path == "/upload/drive/v3/files" -> startSession(null, request)
-            request.method == "PATCH" && path.startsWith("/upload/drive/v3/files/") -> startSession(id, request)
-            request.method == "PUT" && path.startsWith(SESSION_PATH) -> chunk(id, request)
-            request.method == "DELETE" && path.startsWith(SESSION_PATH) -> cancel(id)
-            else -> error(HTTP_BAD_REQUEST, "unsupported ${request.method} $path")
+            request.method == "GET" && path == "/drive/v3/about" -> {
+                ok(json.encodeToString(about))
+            }
+
+            request.method == "GET" && path == "/drive/v3/files" -> {
+                list(request)
+            }
+
+            request.method == "GET" && path == "/drive/v3/changes/startPageToken" -> {
+                ok(json.encodeToString(DriveStartPageToken(changeLog.size.toString())))
+            }
+
+            request.method == "GET" && path == "/drive/v3/changes" -> {
+                changes(request)
+            }
+
+            request.method == "GET" && path.matches(REVISIONS) -> {
+                revisions(path.split('/')[4])
+            }
+
+            request.method == "GET" && path.matches(REVISION) -> {
+                revision(path.split('/')[4], id)
+            }
+
+            request.method == "GET" && path.startsWith("/drive/v3/files/") -> {
+                get(id, request)
+            }
+
+            request.method == "POST" && path == "/drive/v3/files" -> {
+                create(request.metadata())
+            }
+
+            request.method == "PATCH" && path.startsWith("/drive/v3/files/") -> {
+                update(id, request)
+            }
+
+            request.method == "POST" && path == "/upload/drive/v3/files" -> {
+                startSession(null, request)
+            }
+
+            request.method == "PATCH" && path.startsWith("/upload/drive/v3/files/") -> {
+                startSession(id, request)
+            }
+
+            request.method == "PUT" && path.startsWith(SESSION_PATH) -> {
+                chunk(id, request)
+            }
+
+            request.method == "DELETE" && path.startsWith(SESSION_PATH) -> {
+                cancel(id)
+            }
+
+            else -> {
+                error(HTTP_BAD_REQUEST, "unsupported ${request.method} $path")
+            }
         }
     }
 
@@ -220,6 +295,24 @@ class FakeDriveServer :
             return MockResponse.Builder().body(okio.Buffer().write(node.content)).build()
         }
         return ok(node.toDto())
+    }
+
+    /** The feed lists each changed file once, as it is now; files deleted for good come back as `removed`. */
+    private fun changes(request: RecordedRequest): MockResponse {
+        val token = request.url.queryParameter("pageToken")?.toIntOrNull()
+        if (token == null || token > changeLog.size) return error(HTTP_NOT_FOUND, "notFound")
+        val ids =
+            changeLog
+                .drop(token)
+                .asReversed()
+                .distinct()
+                .asReversed()
+        val list =
+            ids.map { id ->
+                val node = nodes[id]
+                if (node == null) DriveChange(fileId = id, removed = true) else DriveChange(id, file = node.toDto())
+            }
+        return ok(json.encodeToString(DriveChangeList(list, newStartPageToken = changeLog.size.toString())))
     }
 
     private fun revisions(fileId: String): MockResponse {
@@ -274,6 +367,7 @@ class FakeDriveServer :
             ?.let { node.parents.removeAll(it) }
         request.url.queryParameter("addParents")?.let { node.parents.add(it) }
         node.version++
+        changeLog += id
         return ok(node.toDto())
     }
 
@@ -330,6 +424,7 @@ class FakeDriveServer :
             }
         node.modifiedTime = modified
         node.revisions += modified to node.content
+        changeLog += node.id
         return ok(node.toDto())
     }
 
@@ -384,6 +479,7 @@ class FakeDriveServer :
                 )
             nodes[node.id] = node
             if (!node.isFolder) node.revisions += now to content
+            changeLog += node.id
             node
         }
 

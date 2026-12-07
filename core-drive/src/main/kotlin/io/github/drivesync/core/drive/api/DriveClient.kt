@@ -82,6 +82,25 @@ class DriveClient(
         body.use { it.byteStream().copyTo(sink) }
     }
 
+    suspend fun startPageToken(): String = api.startPageToken().body("start the change feed").startPageToken
+
+    /**
+     * Every change since [pageToken], and the token for next time. Null when Drive no longer accepts the token (too
+     * old, or from another account): the caller then lists the folder in full.
+     */
+    suspend fun changesSince(pageToken: String): Pair<List<DriveChange>, String>? {
+        val changes = mutableListOf<DriveChange>()
+        var token = pageToken
+        while (true) {
+            val response = api.changes(token)
+            if (response.code() in TOKEN_REJECTED) return null
+            val page = response.body("list changes")
+            changes += page.changes
+            page.newStartPageToken?.let { return changes to it }
+            token = page.nextPageToken ?: return null
+        }
+    }
+
     /** Every version Drive keeps of [fileId], oldest first. Empty when the file is gone for good. */
     suspend fun revisions(fileId: String): List<DriveRevision> {
         val revisions = mutableListOf<DriveRevision>()
@@ -142,6 +161,7 @@ class DriveClient(
         const val CHUNK_GRANULARITY = 256 * 1024
         const val DEFAULT_CHUNK_SIZE = 16 * CHUNK_GRANULARITY
         private const val HTTP_NOT_FOUND = 404
+        private val TOKEN_REJECTED = setOf(400, HTTP_NOT_FOUND, 410)
 
         fun rfc3339(epochMillis: Long): String = Instant.ofEpochMilli(epochMillis).toString()
 

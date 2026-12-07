@@ -11,7 +11,8 @@ class DriveRemoteStoreFactory
     constructor(
         private val client: DriveClient,
         private val accessMode: AccessModeSource,
+        private val cache: TreeCache,
     ) {
         suspend fun create(pairFolderId: String): RemoteStore =
-            DriveRemoteStore(client, pairFolderId, accessMode.current())
+            DriveRemoteStore(client, pairFolderId, accessMode.current(), cache)
     }

@@ -61,6 +61,21 @@ interface DriveApi {
         @Path("id") fileId: String,
     ): Response<ResponseBody>
 
+    /** Where the change feed starts right now. */
+    @GET("drive/v3/changes/startPageToken")
+    suspend fun startPageToken(): Response<DriveStartPageToken>
+
+    /** Everything that changed since [pageToken] that this app can see. */
+    @GET("drive/v3/changes")
+    suspend fun changes(
+        @Query("pageToken") pageToken: String,
+        @Query(
+            "fields",
+        ) fields: String = "nextPageToken,newStartPageToken,changes(fileId,removed,file(${DriveFields.FILE}))",
+        @Query("pageSize") pageSize: Int = MAX_PAGE_SIZE,
+        @Query("spaces") spaces: String = "drive",
+    ): Response<DriveChangeList>
+
     /** The versions Drive keeps of a file, oldest first (Rewind). */
     @GET("drive/v3/files/{id}/revisions")
     suspend fun revisions(

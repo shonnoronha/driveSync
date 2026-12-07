@@ -25,6 +25,9 @@ class DriveRemoteStore(
     private val client: DriveClient,
     private val pairFolderId: String,
     override val accessMode: AccessMode = AccessMode.APP_FOLDER,
+    /** With a cache, scans after the first read only Drive's change feed (PRD R8). Null lists in full every time. */
+    private val cache: TreeCache? = null,
+    private val now: () -> Long = System::currentTimeMillis,
 ) : RemoteStore {
     override suspend fun scan(): Snapshot<RemoteEntry> {
         val pairFolder = client.getOrNull(pairFolderId)
@@ -33,28 +36,54 @@ class DriveRemoteStore(
             pairFolder.trashed -> return Snapshot.Unavailable("The pair's Drive folder is in the trash")
             !pairFolder.isFolder -> return Snapshot.Unavailable("The pair's Drive item is not a folder")
         }
-        val entries = mutableListOf<RemoteEntry>()
-        val visited = mutableSetOf(pairFolderId)
-        // Breadth-first, one query per batch of folders of the same depth.
-        var level: Map<String, RelPath?> = mapOf(pairFolderId to null)
-        while (level.isNotEmpty()) {
-            val found = level.keys.chunked(PARENTS_PER_QUERY).flatMap { scanBatch(it, level) }
-            found.mapTo(entries) { (file, path) -> file.toEntry(path) }
-            level =
-                found.filter { (file, _) -> file.isFolder && visited.add(file.id) }.associate { (f, p) -> f.id to p }
-        }
-        return Snapshot.Available(entries)
+        val tree = cache?.let { incremental(it) } ?: fullListing()
+        return Snapshot.Available(tree.map { (file, path) -> file.toEntry(path) })
     }
 
-    /** Children of a batch of folders, each with its path. */
-    private suspend fun scanBatch(
-        batch: List<String>,
-        folderPaths: Map<String, RelPath?>,
-    ): List<Pair<DriveFile, RelPath>> =
-        client.listAll(DriveQuery.childrenOf(batch)).mapNotNull { file ->
-            val parent = file.parents.firstOrNull { it in batch } ?: return@mapNotNull null
-            file to childPath(folderPaths[parent], file.name)
+    /** Breadth-first, one query per batch of folders of the same depth. Saves the result when there is a cache. */
+    private suspend fun fullListing(): List<Pair<DriveFile, RelPath>> {
+        // The token is taken first, so changes made while listing are replayed next time (upserts are harmless).
+        val token = cache?.let { client.startPageToken() }
+        val files = LinkedHashMap<String, DriveFile>()
+        listSubtree(pairFolderId, files)
+        val tree = DriveTree.paths(pairFolderId, files.values)
+        if (cache != null && token != null) {
+            cache.save(CachedTree(pairFolderId, accessMode, token, now(), tree.map { it.first }))
         }
+        return tree
+    }
+
+    /** Lists every live file under [folderId] into [into]. */
+    private suspend fun listSubtree(
+        folderId: String,
+        into: MutableMap<String, DriveFile>,
+    ) {
+        val visited = mutableSetOf(folderId)
+        var level = listOf(folderId)
+        while (level.isNotEmpty()) {
+            val found = level.chunked(PARENTS_PER_QUERY).flatMap { client.listAll(DriveQuery.childrenOf(it)) }
+            found.forEach { into[it.id] = it }
+            level = found.filter { it.isFolder && visited.add(it.id) }.map { it.id }
+        }
+    }
+
+    /**
+     * The cached tree plus Drive's changes since the last scan, or null when a full listing is needed: no cache, a
+     * day since the last full listing, or a token Drive no longer accepts. Stale data cannot lose files: every write
+     * re-checks the live Drive file first (PRD 3.9 rule 4), and the daily full listing catches anything missed.
+     */
+    private suspend fun incremental(cache: TreeCache): List<Pair<DriveFile, RelPath>>? {
+        val cached = cache.load(pairFolderId, accessMode) ?: return null
+        if (now() - cached.fullScanAt > FULL_LISTING_EVERY_MS) return null
+        val (changes, next) = client.changesSince(cached.token) ?: return null
+        val files = LinkedHashMap(cached.files.associateBy { it.id })
+        val appeared = DriveTree.apply(pairFolderId, files, changes)
+        // A folder that appeared (moved in, restored from the trash) may hold files the feed never mentioned.
+        appeared.filter { it in files }.forEach { listSubtree(it, files) }
+        val tree = DriveTree.paths(pairFolderId, files.values)
+        cache.save(cached.copy(token = next, files = tree.map { it.first }))
+        return tree
+    }
 
     override suspend fun stat(fileId: String): RemoteEntry? {
         val file = client.getOrNull(fileId)?.takeUnless { it.trashed } ?: return null
@@ -168,18 +197,11 @@ class DriveRemoteStore(
         return (exact + mapped).distinctBy { it.id }
     }
 
-    private fun childPath(
-        parent: RelPath?,
-        name: String,
-    ): RelPath {
-        val segment = DriveNames.toSegment(name)
-        return parent?.child(segment) ?: RelPath.of(segment)
-    }
-
     private companion object {
         /** Keeps `q` well under Drive's query length limit. */
         const val PARENTS_PER_QUERY = 40
         const val MAX_DEPTH = 256
+        const val FULL_LISTING_EVERY_MS = 24L * 60 * 60 * 1000
     }
 }
 

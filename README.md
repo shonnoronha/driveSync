@@ -52,6 +52,8 @@ Taken on a Pixel 8 in dark mode, with colors from the wallpaper.
   on Drive. Older versions come from Drive's own version history, newer files go to the trash (never deleted), and a
   rewind can itself be rewound.
 - **Moves and renames** are detected, so a renamed photo is renamed on Drive instead of uploaded again.
+- **Quick checks of Drive.** After the first scan, the app asks Drive only for what changed, so big folders
+  check in seconds and use far fewer requests.
 - **Several files at once.** Up to 4 transfers run together (Settings → Transfers at once), so big photo
   folders finish sooner.
 - **Per-folder options.** Sync only the top level of a folder, or let a folder wait for Wi-Fi or the charger.

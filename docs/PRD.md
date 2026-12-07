@@ -389,7 +389,7 @@ These are estimates for one experienced developer and will vary with team size.
 | R5 | Two-way sync loops or ping-pong between pairs | Pair overlap validation, three-way base snapshot, change-origin tagging |
 | R6 | Foreground service time limits and background restrictions on new Android versions | Short checkpointed jobs, UIDT jobs, resumable transfers |
 | R7 | Large libraries (100k files) are slow to index through SAF | Direct `ContentResolver` queries, incremental scans, batched DB writes |
-| R8 | Drive API quota and rate limits | Batching, partial fields, backoff, Changes API instead of full listing |
+| R8 | Drive API quota and rate limits | Batching, partial fields, backoff, Changes API instead of full listing. Built: after the first full listing each scan reads only the change feed (cached tree per pair, in no-backup storage, deleted at sign-out); a full listing still runs daily, on a rejected token or a broken cache |
 
 ## 13. Open questions
 

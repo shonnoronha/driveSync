@@ -24,6 +24,7 @@ import io.github.drivesync.core.drive.auth.AccessModeSource
 import io.github.drivesync.core.drive.auth.AuthProvider
 import io.github.drivesync.core.drive.auth.AuthRequiredException
 import io.github.drivesync.core.drive.auth.DriveScopes
+import io.github.drivesync.core.drive.store.TreeCache
 import io.github.drivesync.core.sync.store.AccessMode
 import kotlinx.coroutines.tasks.await
 import javax.inject.Inject
@@ -40,6 +41,7 @@ class GoogleAuth
     constructor(
         @param:ApplicationContext private val context: Context,
         private val accessMode: AccessModeSource,
+        private val treeCache: TreeCache,
     ) : AuthProvider {
         private val authorizationClient: AuthorizationClient = Identity.getAuthorizationClient(context)
 
@@ -110,6 +112,8 @@ class GoogleAuth
          * credential. App data is wiped by the caller.
          */
         suspend fun signOut(account: GoogleAccount) {
+            // First, so the cached file names go even when revoking fails offline.
+            treeCache.clearAll()
             val revoke =
                 RevokeAccessRequest
                     .builder()

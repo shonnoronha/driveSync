@@ -36,6 +36,28 @@ data class DriveAbout(
     )
 }
 
+/** `changes.getStartPageToken`: where the change feed starts from now. */
+@Serializable
+data class DriveStartPageToken(
+    val startPageToken: String,
+)
+
+/** One entry of the change feed. [file] is the file as it is now; [removed] means gone for good (or not visible). */
+@Serializable
+data class DriveChange(
+    val fileId: String? = null,
+    val removed: Boolean = false,
+    val file: DriveFile? = null,
+)
+
+@Serializable
+data class DriveChangeList(
+    val changes: List<DriveChange> = emptyList(),
+    val nextPageToken: String? = null,
+    /** Only on the last page: the token for the next call. */
+    val newStartPageToken: String? = null,
+)
+
 /** One version Drive keeps of a file (Rewind). */
 @Serializable
 data class DriveRevision(
