@@ -33,12 +33,16 @@ data class AppSettings(
     val amoled: Boolean = false,
     /** How the app reaches Drive (PRD 6.4): `drive.file` by default, full Drive only after the user opts in. */
     val accessMode: AccessMode = AccessMode.APP_FOLDER,
+    /** Transfers running at once during a sync (FR-S8). */
+    val maxTransfers: Int = DEFAULT_MAX_TRANSFERS,
 ) {
     companion object {
         const val MIN_INTERVAL_MINUTES = 15
         const val MAX_INTERVAL_MINUTES = 24 * 60
         const val DEFAULT_INTERVAL_MINUTES = 30
         const val DEFAULT_LOG_RETENTION_DAYS = 30
+        const val DEFAULT_MAX_TRANSFERS = 3
+        const val MAX_TRANSFERS = 4
         const val DEFAULT_SEED_COLOR = 0xFF3D7BF7.toInt()
     }
 }
@@ -60,6 +64,8 @@ class SettingsRepository
                     chargingOnly = p[CHARGING_ONLY] ?: false,
                     deviceName = p[DEVICE_NAME],
                     logRetentionDays = p[LOG_RETENTION] ?: AppSettings.DEFAULT_LOG_RETENTION_DAYS,
+                    maxTransfers =
+                        (p[MAX_TRANSFERS] ?: AppSettings.DEFAULT_MAX_TRANSFERS).coerceIn(1, AppSettings.MAX_TRANSFERS),
                     theme =
                         p[THEME]?.let { name -> ThemeMode.entries.firstOrNull { it.name == name } } ?: ThemeMode.SYSTEM,
                     dynamicColor = p[DYNAMIC_COLOR] ?: true,
@@ -99,6 +105,9 @@ class SettingsRepository
 
         suspend fun setLogRetentionDays(days: Int) = store.edit { it[LOG_RETENTION] = days.coerceAtLeast(1) }
 
+        suspend fun setMaxTransfers(count: Int) =
+            store.edit { it[MAX_TRANSFERS] = count.coerceIn(1, AppSettings.MAX_TRANSFERS) }
+
         suspend fun setTheme(
             theme: ThemeMode,
             dynamicColor: Boolean,
@@ -136,6 +145,7 @@ class SettingsRepository
             val CHARGING_ONLY = booleanPreferencesKey("charging_only")
             val DEVICE_NAME = stringPreferencesKey("device_name")
             val LOG_RETENTION = intPreferencesKey("log_retention_days")
+            val MAX_TRANSFERS = intPreferencesKey("max_transfers")
             val THEME = stringPreferencesKey("theme")
             val DYNAMIC_COLOR = booleanPreferencesKey("dynamic_color")
             val SEED_COLOR = intPreferencesKey("seed_color")

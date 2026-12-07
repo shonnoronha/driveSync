@@ -81,3 +81,5 @@ Same test folder as round 1.
 | 28 | Rewind to the point just before the rewind: the rewind is undone | to test |
 | 29 | Kill the app during a rewind: the next sync finishes it, no temp files left, nothing lost | to test |
 | 30 | A folder created since the point goes away when it holds nothing else; note if real Drive leaves it empty instead | to test |
+| 31 | Settings → Transfers at once = 3, add 20 photos: they upload together (notification count jumps), all arrive once, no duplicates | to test |
+| 32 | Same with 1: one at a time; turn Wi-Fi off mid-batch: the rest finishes on the next sync without duplicates | to test |

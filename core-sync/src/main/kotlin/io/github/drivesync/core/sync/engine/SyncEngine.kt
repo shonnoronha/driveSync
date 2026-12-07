@@ -34,9 +34,11 @@ class SyncEngine(
     private val local: LocalStore,
     private val remote: RemoteStore,
     private val baseStore: BaseStore,
+    /** Transfers running at once (FR-S8); 1 keeps every action strictly in order. */
+    maxParallel: Int = 1,
 ) {
     private val mutex = Mutex()
-    private val executor = SyncExecutor(local, remote, baseStore)
+    private val executor = SyncExecutor(local, remote, baseStore, maxParallel)
 
     suspend fun sync(
         settings: PairSettings,

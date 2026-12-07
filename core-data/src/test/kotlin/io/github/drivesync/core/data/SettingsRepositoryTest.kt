@@ -66,6 +66,17 @@ class SettingsRepositoryTest {
         }
 
     @Test
+    fun `transfers stay in range`() =
+        runTest {
+            val repo = repo()
+            assertEquals(3, repo.current().maxTransfers)
+            repo.setMaxTransfers(1)
+            assertEquals(1, repo.current().maxTransfers)
+            repo.setMaxTransfers(99)
+            assertEquals(AppSettings.MAX_TRANSFERS, repo.current().maxTransfers)
+        }
+
+    @Test
     fun `access mode defaults and switches back`() =
         runTest {
             val repo = repo()

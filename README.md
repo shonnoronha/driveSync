@@ -52,6 +52,8 @@ Taken on a Pixel 8 in dark mode, with colors from the wallpaper.
   on Drive. Older versions come from Drive's own version history, newer files go to the trash (never deleted), and a
   rewind can itself be rewound.
 - **Moves and renames** are detected, so a renamed photo is renamed on Drive instead of uploaded again.
+- **Several files at once.** Up to 4 transfers run together (Settings → Transfers at once), so big photo
+  folders finish sooner.
 - **Per-folder options.** Sync only the top level of a folder, or let a folder wait for Wi-Fi or the charger.
 - **Skip what you don't need.** Per folder: patterns like `*.tmp`, `node_modules` or `Camera/old`, a size limit,
   and hidden files. Skipped files are never deleted on either side; they just stop syncing.
@@ -171,6 +173,9 @@ screenshot tests. Every core module has a 70% line-coverage gate; the sync engin
 
 Pull requests run the quick checks; the `release` branch runs the full build, Android lint and the screenshot
 comparison.
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) before your first pull request, and [SECURITY.md](SECURITY.md) to report a
+security problem privately. The app collects no data: see the [privacy policy](docs/PRIVACY.md).
 
 ## Credits
 

@@ -38,10 +38,12 @@ typealias RemoteHook = suspend (RemoteOp, RelPath?) -> Unit
 class Phone(
     val remote: FakeRemoteStore = FakeRemoteStore(),
     localStart: Long = 1_000_000L,
+    /** Transfers at once (FR-S8). */
+    private val parallel: Int = 1,
 ) {
     val local = FakeLocalStore(localStart)
     val base = InMemoryBaseStore()
-    private var engine = SyncEngine(local, remote, base)
+    private var engine = SyncEngine(local, remote, base, parallel)
 
     /** Operations of the latest [sync] call, as (op, path). */
     val localOps = mutableListOf<Pair<LocalOp, String?>>()
@@ -107,7 +109,7 @@ class Phone(
         onLocal = null
         onRemote = null
         base.beforeCommit = null
-        engine = SyncEngine(local, remote, base)
+        engine = SyncEngine(local, remote, base, parallel)
     }
 
     /** Rule 2: once synced, the next run plans nothing and writes nothing. */

@@ -88,12 +88,14 @@ class PairSyncRunner
             pairId: String,
             deviceName: String?,
             deletionsConfirmed: Boolean = false,
+            maxParallel: Int = 1,
             progress: SyncProgressListener = SyncProgressListener.NONE,
         ): RunResult =
             locks.getOrPut(pairId) { Mutex() }.withLock {
                 val pair = pairs.pair(pairId)?.takeIf { it.enabled } ?: return@withLock RunResult.Skipped
                 try {
-                    val engine = SyncEngine(stores.local(pair), stores.remote(pair), pairs.baseStore(pair.id))
+                    val engine =
+                        SyncEngine(stores.local(pair), stores.remote(pair), pairs.baseStore(pair.id), maxParallel)
                     val stamp = ConflictStamp(environment.now(), deviceName ?: environment.defaultDeviceName)
                     val outcome =
                         engine.sync(
@@ -126,6 +128,7 @@ class PairSyncRunner
         suspend fun rewind(
             pairId: String,
             point: Long,
+            maxParallel: Int = 1,
             progress: SyncProgressListener = SyncProgressListener.NONE,
         ): RewindResult =
             locks.getOrPut(pairId) { Mutex() }.withLock {
@@ -133,7 +136,8 @@ class PairSyncRunner
                 val timeline = history.timeline(pairId)
                 if (point !in timeline.points) return@withLock RewindResult.Refused(RewindRefusal.POINT_GONE)
                 try {
-                    val engine = SyncEngine(stores.local(pair), stores.remote(pair), pairs.baseStore(pair.id))
+                    val engine =
+                        SyncEngine(stores.local(pair), stores.remote(pair), pairs.baseStore(pair.id), maxParallel)
                     when (val outcome = engine.rewind(timeline.stateAsOf(point), pair.settings, progress)) {
                         is RewindOutcome.Refused -> {
                             RewindResult.Refused(outcome.reason)

@@ -15,6 +15,7 @@ import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
 import java.security.MessageDigest
+import java.util.concurrent.ConcurrentHashMap
 
 /**
  * [LocalStore] over a [DocumentTree] (PRD 3.6, 6.2). Paths are resolved through document ids remembered from the
@@ -26,7 +27,8 @@ class DocumentTreeLocalStore(
     private val tree: DocumentTree,
     private val io: CoroutineDispatcher = Dispatchers.IO,
 ) : LocalStore {
-    private val ids = HashMap<RelPath, String>()
+    /** Concurrent: several transfers of one sync may run at once (FR-S8). */
+    private val ids = ConcurrentHashMap<RelPath, String>()
 
     override suspend fun scan(): Snapshot<LocalEntry> =
         withContext(io) {

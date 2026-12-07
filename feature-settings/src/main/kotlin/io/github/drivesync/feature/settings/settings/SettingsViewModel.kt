@@ -135,6 +135,8 @@ class SettingsViewModel
 
         fun setLogRetention(days: Int) = launch { settings.setLogRetentionDays(days) }
 
+        fun setMaxTransfers(count: Int) = launch { settings.setMaxTransfers(count) }
+
         fun setFullDrive(on: Boolean) = launch { if (on) fullDrive.turnOn() else fullDrive.turnOff() }
 
         /** Result of the consent screen; null data means the user backed out. */
@@ -199,6 +201,7 @@ fun SettingsRoute(
                 onTheme = viewModel::setTheme,
                 onAccent = viewModel::setAccent,
                 onLogRetention = viewModel::setLogRetention,
+                onMaxTransfers = viewModel::setMaxTransfers,
                 onFullDrive = viewModel::setFullDrive,
                 onOpenNotifications = {
                     open(

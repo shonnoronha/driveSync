@@ -12,6 +12,13 @@ import io.github.drivesync.core.sync.store.BaseStore
 import io.github.drivesync.core.sync.store.BaseUpdate
 import io.github.drivesync.core.sync.store.LocalStore
 import io.github.drivesync.core.sync.store.RemoteStore
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.sync.withPermit
 import kotlin.coroutines.cancellation.CancellationException
 
 /**
@@ -22,11 +29,15 @@ import kotlin.coroutines.cancellation.CancellationException
  *   (or a folder above/below it) are skipped, so a half-done keep-both never overwrites anything.
  * Uploads abort if the local file changes while reading (rule 5); downloads go temp → verify → rename (rule 6);
  * deletes are trash/recycle only (rule 10).
+ *
+ * Up to [maxParallel] transfers (uploads, downloads, restores) run at once (FR-S8). Only neighbouring transfers on
+ * unrelated paths share a batch; folder creation, moves, bookkeeping and deletes stay strictly in plan order.
  */
 class SyncExecutor(
     private val local: LocalStore,
     private val remote: RemoteStore,
     private val baseStore: BaseStore,
+    private val maxParallel: Int = 1,
 ) {
     private val temps = TempFiles(local)
     private val restorer = Restorer(local, remote, temps) { commit(it) }
@@ -35,27 +46,70 @@ class SyncExecutor(
         plan: SyncPlan,
         base: BaseSnapshot?,
         progress: SyncProgressListener = SyncProgressListener.NONE,
-    ): ExecutionReport {
-        val baseByPath = base?.entries.orEmpty().associateBy { it.path }
-        val blocked = mutableListOf<RelPath>()
-        val total = plan.actions.count(SyncProgress::counts)
-        var done = 0
-        progress.onProgress(SyncProgress.Transferring(done, total))
-        val results =
-            plan.actions.map { action ->
-                val touched = action.touchedPaths()
-                val blocker = blocked.firstOrNull { b -> touched.any { it.overlaps(b) } }
-                val outcome =
-                    if (blocker != null) {
-                        ActionOutcome.Skipped(blocker)
-                    } else {
-                        runCatchingAction { perform(action, baseByPath) }
-                    }
-                if (outcome != ActionOutcome.Done) blocked += touched
-                if (SyncProgress.counts(action)) progress.onProgress(SyncProgress.Transferring(++done, total))
-                ActionResult(action, outcome)
+    ): ExecutionReport =
+        coroutineScope {
+            val run = Run(plan, base?.entries.orEmpty().associateBy { it.path }, progress)
+            progress.onProgress(SyncProgress.Transferring(0, run.total))
+            val gate = Semaphore(maxParallel.coerceAtLeast(1))
+            batches(plan.actions).forEach { batch ->
+                if (batch.size == 1) {
+                    run.step(batch.single())
+                } else {
+                    batch.map { index -> async { gate.withPermit { run.step(index) } } }.awaitAll()
+                }
             }
-        return ExecutionReport(results)
+            ExecutionReport(run.results())
+        }
+
+    /** The shared state of one [execute]: results, failed paths and progress, guarded for parallel transfers. */
+    private inner class Run(
+        private val plan: SyncPlan,
+        private val base: Map<RelPath, BaseEntry>,
+        private val progress: SyncProgressListener,
+    ) {
+        val total = plan.actions.count(SyncProgress::counts)
+        private val lock = Mutex()
+        private val blocked = mutableListOf<RelPath>()
+        private val results = arrayOfNulls<ActionResult>(plan.actions.size)
+        private var done = 0
+
+        suspend fun step(index: Int) {
+            val action = plan.actions[index]
+            val touched = action.touchedPaths()
+            val blocker = lock.withLock { blocked.firstOrNull { b -> touched.any { it.overlaps(b) } } }
+            val outcome =
+                if (blocker != null) {
+                    ActionOutcome.Skipped(blocker)
+                } else {
+                    runCatchingAction { perform(action, base) }
+                }
+            lock.withLock {
+                if (outcome != ActionOutcome.Done) blocked += touched
+                results[index] = ActionResult(action, outcome)
+                if (SyncProgress.counts(action)) progress.onProgress(SyncProgress.Transferring(++done, total))
+            }
+        }
+
+        fun results(): List<ActionResult> = results.map { requireNotNull(it) }
+    }
+
+    /**
+     * Plan indexes in order, grouped: neighbouring transfers on unrelated paths form one batch; everything else is a
+     * batch of one. With [maxParallel] 1 every batch is one action, exactly the old sequential behaviour.
+     */
+    private fun batches(actions: List<SyncAction>): List<List<Int>> {
+        val out = mutableListOf<MutableList<Int>>()
+        actions.forEachIndexed { index, action ->
+            val current = out.lastOrNull()
+            val joins =
+                maxParallel > 1 &&
+                    action.isTransfer &&
+                    current != null &&
+                    actions[current.first()].isTransfer &&
+                    current.none { other -> actions[other].touchedPaths().any { p -> action.path.overlaps(p) } }
+            if (joins) current?.add(index) else out += mutableListOf(index)
+        }
+        return out
     }
 
     private suspend fun runCatchingAction(block: suspend () -> ActionOutcome): ActionOutcome =
@@ -322,6 +376,9 @@ class SyncExecutor(
             base != null && size == base.localSize && lastModified == base.localLastModified
 
         fun RelPath.overlaps(other: RelPath): Boolean = this == other || isAncestorOf(other) || other.isAncestorOf(this)
+
+        val SyncAction.isTransfer: Boolean
+            get() = this is SyncAction.Upload || this is SyncAction.Download || this is SyncAction.Restore
 
         fun SyncAction.touchedPaths(): List<RelPath> =
             when (this) {

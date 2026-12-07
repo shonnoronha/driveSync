@@ -42,7 +42,9 @@ class SyncCoordinator
             val results =
                 due.map { pair ->
                     pair to
-                        runner.run(pair.id, app.deviceName) { onProgress.onProgress(pair, it) }
+                        runner.run(pair.id, app.deviceName, maxParallel = app.maxTransfers) {
+                            onProgress.onProgress(pair, it)
+                        }
                 }
             notify(results)
             pruneLog(app.logRetentionDays)
@@ -58,7 +60,10 @@ class SyncCoordinator
             val app = settings.current()
             if (app.accountEmail == null) return false
             val pair = pairs.pair(pairId) ?: return false
-            val result = runner.run(pairId, app.deviceName, deletionsConfirmed) { onProgress.onProgress(pair, it) }
+            val result =
+                runner.run(pairId, app.deviceName, deletionsConfirmed, maxParallel = app.maxTransfers) {
+                    onProgress.onProgress(pair, it)
+                }
             notify(listOf(pair to result))
             return result is RunResult.Retry
         }
@@ -69,9 +74,10 @@ class SyncCoordinator
             point: Long,
             onProgress: PairProgressListener = PairProgressListener.NONE,
         ): RewindResult {
-            if (settings.current().accountEmail == null) return RewindResult.Refused(RewindRefusal.NO_HISTORY)
+            val app = settings.current()
+            if (app.accountEmail == null) return RewindResult.Refused(RewindRefusal.NO_HISTORY)
             val pair = pairs.pair(pairId) ?: return RewindResult.Refused(RewindRefusal.NO_HISTORY)
-            return runner.rewind(pairId, point) { onProgress.onProgress(pair, it) }
+            return runner.rewind(pairId, point, maxParallel = app.maxTransfers) { onProgress.onProgress(pair, it) }
         }
 
         private fun conditionsMet(pair: SyncPair): Boolean {

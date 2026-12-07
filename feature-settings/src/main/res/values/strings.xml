@@ -42,6 +42,11 @@
     <string name="settings_notifications">Notification settings</string>
     <string name="settings_battery">Battery and background</string>
     <string name="settings_log_retention">Keep activity for</string>
+    <string name="settings_transfers">Transfers at once</string>
+    <plurals name="settings_transfers_count">
+        <item quantity="one">%d file at a time</item>
+        <item quantity="other">%d files at a time</item>
+    </plurals>
     <string name="settings_days">%1$d days</string>
     <string name="settings_about">About</string>
     <string name="settings_version">Version %1$s</string>

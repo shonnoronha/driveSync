@@ -26,6 +26,7 @@ data class SettingsActions(
     val onTheme: (ThemeMode, Boolean) -> Unit = { _, _ -> },
     val onAccent: (seedColor: Int, amoled: Boolean) -> Unit = { _, _ -> },
     val onLogRetention: (Int) -> Unit = {},
+    val onMaxTransfers: (Int) -> Unit = {},
     /** True asks Google for full Drive access (or renews it); false turns it off. */
     val onFullDrive: (Boolean) -> Unit = {},
     val onOpenNotifications: () -> Unit = {},
@@ -38,6 +39,9 @@ object SettingsChoices {
     /** WorkManager's minimum period is 15 minutes (PRD 3.4). */
     val INTERVALS = listOf(15, 30, 60, 120, 360, 720, 1440)
     val LOG_RETENTION_DAYS = listOf(7, 30, 90, 365)
+
+    /** Transfers at once (FR-S8); more is faster on good connections, 1 is gentlest on slow ones. */
+    val TRANSFERS = listOf(1, 2, 3, 4)
 
     /** The public repository: About links to it and to its issues. */
     const val SOURCE_URL = "https://github.com/shonnoronha/driveSync"

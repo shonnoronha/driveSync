@@ -21,6 +21,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import io.github.drivesync.core.drive.api.DriveStorage
@@ -273,6 +274,16 @@ private fun MoreSection(
 ) {
     SettingsSectionHeader(stringResource(R.string.settings_other))
     SettingsGroup {
+        item {
+            MenuRow(
+                stringResource(R.string.settings_transfers),
+                Sym.SyncAlt,
+                state.settings.maxTransfers,
+                SettingsChoices.TRANSFERS,
+                { pluralStringResource(R.plurals.settings_transfers_count, it, it) },
+                actions.onMaxTransfers,
+            )
+        }
         item {
             MenuRow(
                 stringResource(R.string.settings_log_retention),

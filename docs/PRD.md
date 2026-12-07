@@ -229,7 +229,7 @@ Priority: **M** = must (v1), **S** = should (v1 if time), **C** = could (later).
 | FR-S5 | Rename and move detection using Drive file IDs and local content hash and size, to avoid delete-plus-reupload | S |
 | FR-S6 | Deletion safety: deletes go to **Drive trash** and an optional local "recycle" folder; **mass-delete guard** (default: pause and ask if one run would delete more than 20 files and more than 10% of the pair; see also the unavailable-folder rule in 3.9) | M |
 | FR-S7 | Conflict handling per 3.5 | M |
-| FR-S8 | Parallel transfers with a configurable limit (default 2 to 3), fair across pairs | S |
+| FR-S8 | Parallel transfers with a configurable limit (default 2 to 3), fair across pairs. Built: neighbouring uploads, downloads and restores on unrelated paths run together (Settings → Transfers at once, 1 to 4, default 3); folders, moves and deletes stay in order; pairs still sync one after another | S |
 | FR-S9 | Per-file error isolation: one failing file does not block the rest; retry with exponential backoff and jitter | M |
 | FR-S10 | Idempotency: re-running after a crash or kill must not duplicate files or corrupt state | M |
 | FR-S11 | Set Drive `modifiedTime` from the local file on upload. SAF cannot set a local file's last-modified time, so sync decisions never compare timestamps across sides (3.9) | S |
